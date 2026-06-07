@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Mermaid 在线编辑器 — 实时渲染流程图、时序图、类图等，支持 14+ 主题与 SVG 导出">
+  <meta name="theme-color" content="#0a0a0a" id="themeColor">
+  <script>
+  (function() {
+    const saved = localStorage.getItem('diagrams-theme');
+    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    const theme = saved || (prefersDark ? 'dark' : 'light');
+    document.documentElement.setAttribute('data-theme', theme);
+    const tc = document.getElementById('themeColor');
+    if (tc) tc.setAttribute('content', theme === 'dark' ? '#0a0a0a' : '#fafafa');
+  })();
+  </script>
+  <title>Mermaid 编辑器 · Diagrams</title>
+  <style>
+    :root {
+      --bg: #0a0a0a;
+      --bg-elevated: #141414;
+      --bg-panel: #1a1a1a;
+      --border: #262626;
+      --border-hover: #333;
+      --text: #e0e0e0;
+      --text-muted: #888;
+      --text-bright: #fafafa;
+      --accent: #22d3ee;
+      --accent-hover: #67e8f9;
+      --success: #34d399;
+      --danger: #f87171;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .app { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+
+    /* Header */
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 10px 16px;
+      background: var(--bg-elevated);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+      flex-wrap: wrap;
+    }
+
+    .header-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .header-brand h1 {
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--text-bright);
+    }
+
+    .header-brand .back {
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 13px;
+      transition: color 0.15s;
+    }
+    .header-brand .back:hover { color: var(--accent); }
+
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .theme-label {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    select {
+      background: var(--bg-panel);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 5px 10px;
+      border-radius: 6px;
+      font-size: 13px;
+      cursor: pointer;
+      outline: none;
+    }
+    select:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(34,211,238,0.15); }
+
+    button {
+      padding: 6px 14px;
+      font-size: 13px;
+      font-weight: 500;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg-panel);
+      color: var(--text);
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    button:hover { background: var(--border-hover); }
+    button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+    button.primary {
+      background: var(--accent);
+      color: #0a0a0a;
+      border-color: var(--accent);
+    }
+    button.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+
+    /* Main layout */
+    .main {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    .panel {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-width: 0;
+    }
+
+    .panel + .panel { border-left: 1px solid var(--border); }
+
+    .panel-header {
+      padding: 8px 14px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--text-muted);
+      background: var(--bg-elevated);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    textarea {
+      flex: 1;
+      background: var(--bg);
+      color: var(--text);
+      border: none;
+      padding: 16px;
+      font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+      font-size: 14px;
+      line-height: 1.6;
+      resize: none;
+      outline: none;
+    }
+    textarea::placeholder { color: var(--text-muted); }
+
+    .preview-wrap {
+      flex: 1;
+      overflow: auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: var(--bg);
+    }
+
+    .preview-wrap svg {
+      max-width: 100%;
+      max-height: 100%;
+    }
+
+    .error {
+      color: var(--danger);
+      padding: 16px;
+      font-family: monospace;
+      font-size: 13px;
+      white-space: pre-wrap;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--bg-elevated);
+      color: var(--text);
+      padding: 8px 16px;
+      border-radius: 8px;
+      font-size: 13px;
+      border: 1px solid var(--border);
+      opacity: 0;
+      transition: opacity 0.3s;
+      pointer-events: none;
+      z-index: 200;
+    }
+    .toast.show { opacity: 1; }
+
+[data-theme="light"] body {
+      --bg: #fafafa;
+      --bg-elevated: #f5f5f5;
+      --bg-panel: #fff;
+      --border: #e0e0e0;
+      --border-hover: #ccc;
+      --text: #1a1a1a;
+      --text-muted: #666;
+      --text-bright: #0a0a0a;
+      --accent: #0891b2;
+      --accent-hover: #0e7490;
+      --success: #059669;
+      --danger: #dc2626;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      button, select, .toast, .back { transition: none; }
+    }
+
+    @media (max-width: 768px) {
+      .main { flex-direction: column; }
+      .panel + .panel { border-left: none; border-top: 1px solid var(--border); }
+      .header { padding: 10px 12px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="header">
+      <div class="header-brand">
+        <a class="back" href="/">← 返回</a>
+        <h1>Mermaid 编辑器</h1>
+      </div>
+      <div class="toolbar">
+        <span class="theme-label">主题</span>
+        <select id="theme" aria-label="选择主题">
+          <option value="zinc-dark">Zinc Dark</option>
+          <option value="tokyo-night">Tokyo Night</option>
+          <option value="tokyo-night-storm">Tokyo Storm</option>
+          <option value="tokyo-night-light">Tokyo Light</option>
+          <option value="catppuccin-mocha">Catppuccin</option>
+          <option value="catppuccin-latte">Latte</option>
+          <option value="nord">Nord</option>
+          <option value="nord-light">Nord Light</option>
+          <option value="dracula">Dracula</option>
+          <option value="github-light">GitHub</option>
+          <option value="github-dark">GitHub Dark</option>
+          <option value="solarized-light">Solarized</option>
+          <option value="solarized-dark">Solar Dark</option>
+          <option value="one-dark">One Dark</option>
+        </select>
+        <button class="primary" onclick="downloadSVG()">下载 SVG</button>
+        <button onclick="share()">复制链接</button>
+        <button onclick="toggleTheme()" title="切换主题 (T)" aria-label="切换主题" id="themeBtn">🌙</button>
+      </div>
+    </div>
+    <div class="main">
+      <div class="panel">
+        <div class="panel-header">源码</div>
+        <textarea id="source" spellcheck="false" placeholder="在此输入 Mermaid 图表代码…" aria-label="Mermaid 源码编辑器">graph TD
+    A[开始] --> B{是否正常?}
+    B -->|是| C[很好!]
+    B -->|否| D[调试]
+    D --> E[修复]
+    E --> B
+    C --> F[部署]</textarea>
+      </div>
+      <div class="panel">
+        <div class="panel-header">预览</div>
+        <div class="preview-wrap" id="preview"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="./elk.bundled.js"></script>
+  <script type="module">
+    import { renderMermaidSVG } from './beautiful-mermaid.js';
+
+    const source = document.getElementById('source');
+    const preview = document.getElementById('preview');
+    const theme = document.getElementById('theme');
+    const toast = document.getElementById('toast');
+
+    const themes = {
+      'zinc-dark': { bg: '#0d1117', fg: '#c9d1d9' },
+      'tokyo-night': { bg: '#1a1b26', fg: '#a9b1d6' },
+      'tokyo-night-storm': { bg: '#24283b', fg: '#a9b1d6' },
+      'tokyo-night-light': { bg: '#d5d6db', fg: '#343b58' },
+      'catppuccin-mocha': { bg: '#1e1e2e', fg: '#cdd6f4' },
+      'catppuccin-latte': { bg: '#eff1f5', fg: '#4c4f69' },
+      'nord': { bg: '#2e3440', fg: '#d8dee9' },
+      'nord-light': { bg: '#eceff4', fg: '#2e3440' },
+      'dracula': { bg: '#282a36', fg: '#f8f8f2' },
+      'github-light': { bg: '#ffffff', fg: '#24292f' },
+      'github-dark': { bg: '#0d1117', fg: '#c9d1d9' },
+      'solarized-light': { bg: '#fdf6e3', fg: '#657b83' },
+      'solarized-dark': { bg: '#002b36', fg: '#839496' },
+      'one-dark': { bg: '#282c34', fg: '#abb2bf' },
+    };
+
+    function showToast(msg) {
+      toast.textContent = msg;
+      toast.classList.add('show');
+      setTimeout(() => toast.classList.remove('show'), 2500);
+    }
+
+    function render() {
+      try {
+        const code = source.value;
+        const t = themes[theme.value] || themes['zinc-dark'];
+        const svg = renderMermaidSVG(code, {
+          bg: t.bg,
+          fg: t.fg,
+          transparent: true
+        });
+        preview.innerHTML = svg;
+        const svgEl = preview.querySelector('svg');
+        if (svgEl) {
+          svgEl.style.maxWidth = '100%';
+          svgEl.style.maxHeight = '100%';
+        }
+      } catch (err) {
+        preview.innerHTML = `<div class="error">${err.message}</div>`;
+      }
+    }
+
+    let timeout;
+    source.addEventListener('input', () => {
+      clearTimeout(timeout);
+      timeout = setTimeout(render, 300);
+    });
+    theme.addEventListener('change', render);
+
+    window.downloadSVG = () => {
+      const svg = preview.querySelector('svg');
+      if (!svg) return;
+      const blob = new Blob([svg.outerHTML], { type: 'image/svg+xml' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'diagram.svg';
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('SVG 已下载');
+    };
+
+    window.share = () => {
+      const code = btoa(unescape(encodeURIComponent(source.value)));
+      location.hash = code;
+      navigator.clipboard.writeText(location.href).then(() => {
+        showToast('链接已复制到剪贴板');
+      }).catch(() => {
+        showToast('复制失败，请手动复制地址栏');
+      });
+    };
+
+    if (location.hash) {
+      try {
+        source.value = decodeURIComponent(escape(atob(location.hash.slice(1))));
+      } catch (e) {}
+    }
+
+    render();
+  </script>
+
+  <script>
+  function getTheme() { return document.documentElement.getAttribute('data-theme') || 'dark'; }
+  function setTheme(theme) {
+    document.documentElement.setAttribute('data-theme', theme);
+    const tc = document.getElementById('themeColor');
+    if (tc) tc.setAttribute('content', theme === 'dark' ? '#0a0a0a' : '#fafafa');
+    const btn = document.getElementById('themeBtn');
+    if (btn) btn.textContent = theme === 'dark' ? '🌙' : '☀️';
+    try { localStorage.setItem('diagrams-theme', theme); } catch (e) {}
+  }
+  function toggleTheme() { setTheme(getTheme() === 'dark' ? 'light' : 'dark'); }
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => {
+    if (!localStorage.getItem('diagrams-theme')) setTheme(e.matches ? 'dark' : 'light');
+  });
+  document.addEventListener('keydown', e => {
+    if ((e.key === 't' || e.key === 'T') && document.activeElement.tagName !== 'TEXTAREA') {
+      e.preventDefault(); toggleTheme();
+    }
+  });
+  setTheme(getTheme());
+  </script>
+</body>
+</html>
